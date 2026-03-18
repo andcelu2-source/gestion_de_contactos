@@ -1,0 +1,457 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Dashboard · Gestión de Contactos</title>
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link href="https://fonts.googleapis.com/css2?family=Space+Mono:wght@400;700&family=DM+Sans:wght@300;400;500;600&display=swap" rel="stylesheet" />
+  <style>
+    :root {
+      --bg:     #080b10;
+      --border: #1a2030;
+      --accent: #00e5ff;
+      --green:  #39ff6e;
+      --red:    #ff3f5b;
+      --yellow: #ffd23f;
+      --purple: #b66dff;
+      --text:   #dde2ed;
+      --muted:  #4a5568;
+      --card:   #0e1420;
+    }
+    *,*::before,*::after{box-sizing:border-box;margin:0;padding:0}
+    body{
+      background:var(--bg);color:var(--text);
+      font-family:'DM Sans',sans-serif;font-size:14px;
+      min-height:100vh;overflow-x:hidden;
+    }
+    body::before{
+      content:'';position:fixed;inset:0;
+      background-image:linear-gradient(var(--border) 1px,transparent 1px),
+        linear-gradient(90deg,var(--border) 1px,transparent 1px);
+      background-size:48px 48px;opacity:.35;pointer-events:none;z-index:0;
+    }
+    .orb{position:fixed;border-radius:50%;filter:blur(120px);pointer-events:none;z-index:0;}
+    .orb1{width:600px;height:600px;top:-250px;left:-200px;background:rgba(0,229,255,.04);}
+    .orb2{width:500px;height:500px;bottom:-200px;right:-150px;background:rgba(182,109,255,.04);}
+    .wrap{position:relative;z-index:1;max-width:1340px;margin:0 auto;padding:0 28px 80px;}
+
+    /* HEADER */
+    header{display:flex;align-items:flex-end;justify-content:space-between;padding:32px 0 28px;border-bottom:1px solid var(--border);margin-bottom:40px;}
+    .logo{font-family:'Space Mono',monospace;font-size:10px;letter-spacing:.25em;color:var(--accent);text-transform:uppercase;margin-bottom:6px;}
+    h1{font-family:'Space Mono',monospace;font-size:clamp(16px,2.5vw,24px);font-weight:700;letter-spacing:-.03em;}
+    .live{display:flex;align-items:center;gap:8px;}
+    .dot{width:7px;height:7px;border-radius:50%;background:var(--green);box-shadow:0 0 8px var(--green);animation:blink 2s infinite;}
+    @keyframes blink{0%,100%{opacity:1}50%{opacity:.3}}
+    .live-txt{font-size:11px;color:var(--muted);letter-spacing:.1em;text-transform:uppercase;}
+    #last-update{font-size:11px;color:var(--muted);margin-top:4px;}
+
+    /* SECTION */
+    .sec{font-family:'Space Mono',monospace;font-size:11px;letter-spacing:.2em;color:var(--muted);text-transform:uppercase;display:flex;align-items:center;gap:10px;margin-bottom:18px;}
+    .sec::after{content:'';flex:1;height:1px;background:var(--border);}
+
+    /* KPI */
+    .kpi-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:14px;margin-bottom:40px;}
+    .kpi{background:var(--card);border:1px solid var(--border);border-radius:10px;padding:18px 20px;position:relative;overflow:hidden;transition:border-color .2s,transform .2s;}
+    .kpi:hover{border-color:var(--accent);transform:translateY(-2px);}
+    .kpi-top{position:absolute;top:0;left:0;right:0;height:2px;}
+    .kpi-label{font-size:11px;color:var(--muted);letter-spacing:.08em;text-transform:uppercase;margin-bottom:10px;}
+    .kpi-value{font-family:'Space Mono',monospace;font-size:clamp(20px,3vw,28px);font-weight:700;line-height:1;}
+    .kpi-sub{font-size:11px;color:var(--muted);margin-top:6px;}
+    .ca{color:var(--accent)}.cg{color:var(--green)}.cr{color:var(--red)}.cy{color:var(--yellow)}.cp{color:var(--purple)}
+
+    /* CHARTS */
+    .cgrid{display:grid;gap:20px;margin-bottom:40px;}
+    .c2{grid-template-columns:repeat(auto-fit,minmax(400px,1fr));}
+    .c3{grid-template-columns:repeat(auto-fit,minmax(300px,1fr));}
+    .cc{background:var(--card);border:1px solid var(--border);border-radius:10px;padding:22px 24px;}
+    .ct{font-family:'Space Mono',monospace;font-size:12px;font-weight:700;margin-bottom:4px;}
+    .cs{font-size:11px;color:var(--muted);margin-bottom:20px;}
+    .cw{position:relative;height:240px;}
+    .csm{position:relative;height:200px;}
+
+    /* TABLE */
+    .tc{background:var(--card);border:1px solid var(--border);border-radius:10px;padding:22px 24px;margin-bottom:40px;overflow-x:auto;}
+    table{width:100%;border-collapse:collapse;font-size:13px;}
+    thead th{font-family:'Space Mono',monospace;font-size:10px;letter-spacing:.12em;color:var(--muted);text-transform:uppercase;text-align:left;padding:8px 12px;border-bottom:1px solid var(--border);white-space:nowrap;}
+    tbody tr{border-bottom:1px solid rgba(255,255,255,.04);transition:background .15s;}
+    tbody tr:hover{background:rgba(0,229,255,.03);}
+    tbody td{padding:10px 12px;}
+    .badge{display:inline-flex;align-items:center;font-size:10px;letter-spacing:.06em;font-weight:600;text-transform:uppercase;padding:2px 8px;border-radius:4px;border:1px solid;}
+    .bc{color:#00e5ff;border-color:rgba(0,229,255,.3);background:rgba(0,229,255,.07);}
+    .bw{color:#39ff6e;border-color:rgba(57,255,110,.3);background:rgba(57,255,110,.07);}
+    .bs{color:#ffd23f;border-color:rgba(255,210,63,.3);background:rgba(255,210,63,.07);}
+    .be{color:#b66dff;border-color:rgba(182,109,255,.3);background:rgba(182,109,255,.07);}
+    .bok{color:#39ff6e;border-color:rgba(57,255,110,.3);background:rgba(57,255,110,.07);}
+    .bno{color:#ff3f5b;border-color:rgba(255,63,91,.3);background:rgba(255,63,91,.07);}
+
+    /* ML */
+    .ml-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(340px,1fr));gap:20px;margin-bottom:40px;}
+    .mlc{background:var(--card);border:1px solid var(--border);border-radius:10px;padding:22px 24px;}
+    .clist{display:flex;flex-direction:column;gap:10px;margin-top:16px;}
+    .citem{background:rgba(255,255,255,.03);border:1px solid var(--border);border-radius:8px;padding:14px 16px;display:flex;align-items:center;gap:14px;}
+    .cdot{width:10px;height:10px;border-radius:50%;flex-shrink:0;}
+    .cinfo{flex:1;}
+    .cname{font-weight:600;font-size:13px;margin-bottom:2px;}
+    .cdesc{font-size:11px;color:var(--muted);}
+    .ccnt{font-family:'Space Mono',monospace;font-size:13px;font-weight:700;color:var(--muted);white-space:nowrap;}
+    .slist{display:flex;flex-direction:column;gap:10px;margin-top:16px;}
+    .sitem{background:rgba(255,255,255,.03);border:1px solid var(--border);border-radius:8px;padding:14px 16px;}
+    .shdr{display:flex;align-items:center;justify-content:space-between;margin-bottom:6px;}
+    .sscr{font-family:'Space Mono',monospace;font-size:12px;background:rgba(0,229,255,.1);color:var(--accent);padding:2px 8px;border-radius:4px;}
+    .sdesc{font-size:11px;color:var(--muted);}
+    .barbg{background:var(--border);border-radius:4px;height:4px;margin-top:8px;}
+    .barfill{height:4px;border-radius:4px;background:var(--accent);transition:width .8s ease;}
+
+    /* MORA */
+    .mora-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:10px;margin-top:16px;}
+    .mitem{background:rgba(255,255,255,.03);border:1px solid var(--border);border-radius:8px;padding:14px;text-align:center;}
+    .mbucket{font-family:'Space Mono',monospace;font-size:11px;color:var(--muted);margin-bottom:6px;}
+    .mcount{font-family:'Space Mono',monospace;font-size:20px;font-weight:700;}
+    .msaldo{font-size:11px;color:var(--muted);margin-top:4px;}
+
+    /* LOADER */
+    #loader{position:fixed;inset:0;background:var(--bg);z-index:100;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:20px;}
+    .ll{font-family:'Space Mono',monospace;font-size:13px;color:var(--accent);letter-spacing:.2em;}
+    .lbb{width:220px;height:2px;background:var(--border);border-radius:2px;}
+    .lb{height:2px;border-radius:2px;background:var(--accent);width:0;animation:ld 1.8s ease forwards;}
+    @keyframes ld{to{width:100%}}
+    .lt{font-size:11px;color:var(--muted);letter-spacing:.1em;}
+
+    /* BANNER */
+    #banner{background:rgba(255,210,63,.07);border:1px solid rgba(255,210,63,.3);border-radius:8px;padding:14px 18px;margin-bottom:24px;font-size:12px;color:var(--yellow);display:none;align-items:center;gap:10px;}
+    code{font-family:'Space Mono',monospace;font-size:11px;background:rgba(255,255,255,.08);padding:2px 6px;border-radius:4px;}
+
+    @media(max-width:600px){.c2,.c3,.ml-grid{grid-template-columns:1fr;}header{flex-direction:column;align-items:flex-start;gap:12px;}}
+  </style>
+</head>
+<body>
+<div class="orb orb1"></div>
+<div class="orb orb2"></div>
+
+<div id="loader">
+  <div class="ll">CONTACTACIÓN · DASHBOARD</div>
+  <div class="lbb"><div class="lb"></div></div>
+  <div class="lt">Conectando con Supabase...</div>
+</div>
+
+<div class="wrap" id="app" style="display:none">
+  <div id="banner">⚠️ Configurá tus credenciales en <code>config.js</code> — reemplazá <code>SUPABASE_URL</code> y <code>SUPABASE_ANON_KEY</code></div>
+
+  <header>
+    <div>
+      <div class="logo">POC · Gestión de Contactos</div>
+      <h1>Dashboard de Contactación</h1>
+      <div id="last-update">Cargando datos...</div>
+    </div>
+    <div>
+      <div class="live"><div class="dot"></div><span class="live-txt">Live · Supabase</span></div>
+    </div>
+  </header>
+
+  <!-- KPIs -->
+  <div class="sec">Resumen General</div>
+  <div class="kpi-grid">
+    <div class="kpi"><div class="kpi-top" style="background:var(--accent)"></div><div class="kpi-label">Total Cuentas</div><div class="kpi-value ca" id="kpi-cuentas">—</div><div class="kpi-sub" id="kpi-cuentas-sub">—</div></div>
+    <div class="kpi"><div class="kpi-top" style="background:var(--green)"></div><div class="kpi-label">Tasa de Contacto</div><div class="kpi-value cg" id="kpi-tasa">—</div><div class="kpi-sub">promedio cartera</div></div>
+    <div class="kpi"><div class="kpi-top" style="background:var(--yellow)"></div><div class="kpi-label">Gestiones Totales</div><div class="kpi-value cy" id="kpi-gestiones">—</div><div class="kpi-sub" id="kpi-gestiones-sub">—</div></div>
+    <div class="kpi"><div class="kpi-top" style="background:var(--red)"></div><div class="kpi-label">Saldo Vencido</div><div class="kpi-value cr" id="kpi-saldo">—</div><div class="kpi-sub">deuda vencida total</div></div>
+    <div class="kpi"><div class="kpi-top" style="background:var(--purple)"></div><div class="kpi-label">Promesas 30d</div><div class="kpi-value cp" id="kpi-promesas">—</div><div class="kpi-sub">promesas último mes</div></div>
+    <div class="kpi"><div class="kpi-top" style="background:var(--accent)"></div><div class="kpi-label">Score Contacto</div><div class="kpi-value ca" id="kpi-score">—</div><div class="kpi-sub">promedio · 0–1</div></div>
+  </div>
+
+  <!-- CANALES -->
+  <div class="sec">Métricas por Canal</div>
+  <div class="cgrid c2">
+    <div class="cc"><div class="ct">Intentos por Canal</div><div class="cs">Total acumulado en la cartera</div><div class="cw"><canvas id="ch-intentos"></canvas></div></div>
+    <div class="cc"><div class="ct">Contactos Exitosos por Canal</div><div class="cs">Efectividad real por medio</div><div class="cw"><canvas id="ch-contactos"></canvas></div></div>
+  </div>
+  <div class="cgrid c3">
+    <div class="cc"><div class="ct">Tasa de Contacto %</div><div class="cs">Exitosos / intentos por canal</div><div class="csm"><canvas id="ch-tasa"></canvas></div></div>
+    <div class="cc"><div class="ct">Canal Más Efectivo</div><div class="cs">Distribución en cartera</div><div class="csm"><canvas id="ch-canal-efe"></canvas></div></div>
+    <div class="cc"><div class="ct">Gestiones por Día</div><div class="cs">Lun → Dom</div><div class="csm"><canvas id="ch-dia"></canvas></div></div>
+  </div>
+
+  <!-- TIPO GESTIÓN -->
+  <div class="sec">Métricas por Tipo de Gestión</div>
+  <div class="cgrid c2">
+    <div class="cc"><div class="ct">Resultados de Gestión</div><div class="cs">Distribución de outcomes</div><div class="cw"><canvas id="ch-resultados"></canvas></div></div>
+    <div class="cc"><div class="ct">Gestiones por Hora del Día</div><div class="cs">Volumen y efectividad por franja</div><div class="cw"><canvas id="ch-hora"></canvas></div></div>
+  </div>
+
+  <!-- MORA -->
+  <div class="sec">Distribución por Mora</div>
+  <div class="cc" style="margin-bottom:40px">
+    <div class="ct">Buckets de Mora</div>
+    <div class="cs">Cuentas y saldo vencido por tramo</div>
+    <div class="mora-grid" id="mora-grid"><div style="color:var(--muted)">Cargando...</div></div>
+  </div>
+
+  <!-- ML -->
+  <div class="sec">IA · K-Means + Random Forest</div>
+  <div class="ml-grid">
+    <div class="mlc">
+      <div class="ct">Clusters K-Means</div>
+      <div class="cs">Segmentación automática de la cartera · requiere <code>ml_clustering.py</code></div>
+      <div class="clist" id="cluster-list"><div style="color:var(--muted);font-size:12px">Cargando clusters...</div></div>
+    </div>
+    <div class="mlc">
+      <div class="ct">Sugerencias de Contactación</div>
+      <div class="cs">Random Forest · canal y momento óptimo · requiere <code>ml_clustering.py</code></div>
+      <div class="slist" id="sug-list"><div style="color:var(--muted);font-size:12px">Cargando sugerencias...</div></div>
+    </div>
+  </div>
+
+  <!-- TABLA -->
+  <div class="sec">Últimas Gestiones</div>
+  <div class="tc">
+    <table>
+      <thead><tr><th>ID Cuenta</th><th>Fecha</th><th>Canal</th><th>Tipo</th><th>Resultado</th><th>Efectivo</th><th>Promesa</th><th>Monto</th><th>Agente</th></tr></thead>
+      <tbody id="tbody"><tr><td colspan="9" style="color:var(--muted);text-align:center;padding:24px">Cargando...</td></tr></tbody>
+    </table>
+  </div>
+</div>
+
+<script src="config.js"></script>
+<script>
+Chart.defaults.color='#4a5568';
+Chart.defaults.borderColor='#1a2030';
+Chart.defaults.font.family="'DM Sans',sans-serif";
+
+const C={call:'#00e5ff',whatsapp:'#39ff6e',sms:'#ffd23f',email:'#b66dff'};
+const CANALES=['call','whatsapp','sms','email'];
+const DIAS=['Lun','Mar','Mié','Jue','Vie','Sáb','Dom'];
+
+let sb;
+try{ sb=supabase.createClient(window.SUPABASE_URL,window.SUPABASE_ANON_KEY); }
+catch(e){ showBanner(); }
+
+const fmt=n=>n==null?'—':Number(n).toLocaleString('es-AR');
+const fmtM=n=>{if(n==null)return'—';if(n>=1e9)return'$'+(n/1e9).toFixed(1)+'B';if(n>=1e6)return'$'+(n/1e6).toFixed(1)+'M';if(n>=1e3)return'$'+(n/1e3).toFixed(1)+'K';return'$'+Number(n).toFixed(0);};
+const fmtP=n=>n==null?'—':(n*100).toFixed(1)+'%';
+function showBanner(){document.getElementById('banner').style.display='flex';}
+
+function canalBadge(c){
+  const k=(c||'').toLowerCase();
+  const cls={call:'bc',whatsapp:'bw',sms:'bs',email:'be'}[k]||'bok';
+  return`<span class="badge ${cls}">${c||'—'}</span>`;
+}
+
+function mkChart(id,type,labels,datasets,opts={}){
+  const el=document.getElementById(id);if(!el)return;
+  return new Chart(el,{
+    type,data:{labels,datasets},
+    options:{responsive:true,maintainAspectRatio:false,
+      plugins:{legend:{display:opts.legend??true,position:'bottom',labels:{boxWidth:10,padding:14,font:{size:11}}},tooltip:{callbacks:opts.cb||{}}},
+      scales:['bar','line'].includes(type)?{
+        x:{grid:{color:'#1a2030'},ticks:{font:{size:11}}},
+        y:{grid:{color:'#1a2030'},ticks:{font:{size:11},callback:opts.yFmt||(v=>v)}}
+      }:{},
+      ...(opts.extra||{})
+    }
+  });
+}
+
+async function loadAll(){
+  if(!sb){hideLoader();showBanner();return;}
+  try{
+    const[{data:metricas},{data:cuentas},{data:gestiones}]=await Promise.all([
+      sb.from('out_metricas_contacto').select('*'),
+      sb.from('out_personas_cuentas').select('*'),
+      sb.from('out_personas_gestiones').select('*').order('fecha_gestion',{ascending:false}).limit(500),
+    ]);
+
+    // Intentar cargar tablas ML (pueden no existir aún)
+    let mlClusters=null,mlSugs=null;
+    try{
+      const r1=await sb.from('out_ml_clusters').select('*');
+      if(!r1.error)mlClusters=r1.data;
+    }catch(e){}
+    try{
+      const r2=await sb.from('out_ml_sugerencias').select('*').order('score_rf',{ascending:false}).limit(5);
+      if(!r2.error)mlSugs=r2.data;
+    }catch(e){}
+
+    renderKPIs(metricas,cuentas,gestiones);
+    renderCanales(metricas);
+    renderGestiones(gestiones);
+    renderMora(cuentas);
+    renderML(mlClusters,mlSugs,metricas);
+    renderTabla(gestiones);
+    document.getElementById('last-update').textContent='Actualizado: '+new Date().toLocaleString('es-AR');
+  }catch(err){
+    console.error(err);showBanner();
+  }
+  hideLoader();
+}
+
+function hideLoader(){
+  setTimeout(()=>{
+    document.getElementById('loader').style.display='none';
+    document.getElementById('app').style.display='block';
+  },1400);
+}
+
+function renderKPIs(m,c,g){
+  m=m||[];c=c||[];g=g||[];
+  document.getElementById('kpi-cuentas').textContent=fmt(c.length);
+  document.getElementById('kpi-cuentas-sub').textContent=fmt(c.filter(x=>x.estado_cuenta==='ACTIVA').length)+' activas';
+  const avgTasa=m.length?m.reduce((a,x)=>a+(x.tasa_contacto||0),0)/m.length:0;
+  document.getElementById('kpi-tasa').textContent=(avgTasa*100).toFixed(1)+'%';
+  document.getElementById('kpi-gestiones').textContent=fmt(g.length);
+  document.getElementById('kpi-gestiones-sub').textContent=fmt(g.filter(x=>x.contacto_efectivo).length)+' efectivas';
+  document.getElementById('kpi-saldo').textContent=fmtM(m.reduce((a,x)=>a+(parseFloat(x.saldo_deuda_vencida)||0),0));
+  document.getElementById('kpi-promesas').textContent=fmt(m.reduce((a,x)=>a+(x.promesas_ultimos_30d||0),0));
+  const avgSc=m.length?m.reduce((a,x)=>a+(x.score_contacto||0),0)/m.length:0;
+  document.getElementById('kpi-score').textContent=avgSc.toFixed(3);
+}
+
+function renderCanales(m){
+  m=m||[];
+  const sum={};
+  CANALES.forEach(c=>{
+    sum['i'+c]=m.reduce((a,x)=>a+(x['intentos_'+c]||0),0);
+    sum['c'+c]=m.reduce((a,x)=>a+(x['contactos_'+c]||0),0);
+  });
+  const labs=['Call','WhatsApp','SMS','Email'];
+  mkChart('ch-intentos','bar',labs,[{label:'Intentos',data:CANALES.map(c=>sum['i'+c]),
+    backgroundColor:CANALES.map(c=>C[c]+'33'),borderColor:CANALES.map(c=>C[c]),borderWidth:1.5,borderRadius:4}],{legend:false,yFmt:v=>fmt(v)});
+  mkChart('ch-contactos','bar',labs,[{label:'Exitosos',data:CANALES.map(c=>sum['c'+c]),
+    backgroundColor:CANALES.map(c=>C[c]+'55'),borderColor:CANALES.map(c=>C[c]),borderWidth:1.5,borderRadius:4}],{legend:false});
+  mkChart('ch-tasa','bar',labs,[{label:'Tasa %',
+    data:CANALES.map(c=>sum['i'+c]?((sum['c'+c]/sum['i'+c])*100).toFixed(1):0),
+    backgroundColor:CANALES.map(c=>C[c]+'44'),borderColor:CANALES.map(c=>C[c]),borderWidth:1.5,borderRadius:4}],{legend:false,yFmt:v=>v+'%'});
+  // donut canal más efectivo
+  const cc={};m.forEach(x=>{const k=(x.canal_mas_efectivo||'sin datos').toLowerCase();cc[k]=(cc[k]||0)+1;});
+  const ent=Object.entries(cc).sort((a,b)=>b[1]-a[1]);
+  mkChart('ch-canal-efe','doughnut',ent.map(([k])=>k),[{data:ent.map(([,v])=>v),
+    backgroundColor:ent.map(([k])=>(C[k]||'#888')+'cc'),borderColor:ent.map(([k])=>C[k]||'#888'),borderWidth:1.5}],
+    {extra:{cutout:'60%'}});
+  // día de semana (desde gestiones — se calcula luego en renderGestiones pero lo conectamos si hubiere)
+}
+
+function renderGestiones(g){
+  g=g||[];
+  // resultados
+  const rc={};g.forEach(x=>{rc[x.resultado]=(rc[x.resultado]||0)+1;});
+  const re=Object.entries(rc).sort((a,b)=>b[1]-a[1]).slice(0,8);
+  mkChart('ch-resultados','bar',re.map(([k])=>k),[{label:'Gestiones',data:re.map(([,v])=>v),
+    backgroundColor:'#00e5ff22',borderColor:'#00e5ff',borderWidth:1.5,borderRadius:4}],
+    {legend:false,extra:{indexAxis:'y',scales:{x:{grid:{color:'#1a2030'}},y:{grid:{color:'#1a2030'},ticks:{font:{size:11}}}}}});
+  // hora
+  const ht=Array(24).fill(0),he=Array(24).fill(0);
+  g.forEach(x=>{if(x.hora!=null){ht[x.hora]++;if(x.contacto_efectivo)he[x.hora]++;}});
+  mkChart('ch-hora','line',Array.from({length:24},(_,i)=>i+'h'),[
+    {label:'Total',data:ht,borderColor:'#00e5ff',backgroundColor:'#00e5ff11',borderWidth:1.5,fill:true,tension:.4,pointRadius:2},
+    {label:'Exitosos',data:he,borderColor:'#39ff6e',backgroundColor:'#39ff6e11',borderWidth:1.5,fill:true,tension:.4,pointRadius:2}
+  ]);
+  // día semana
+  const dt=Array(7).fill(0);g.forEach(x=>{if(x.dia_semana!=null)dt[x.dia_semana]++;});
+  mkChart('ch-dia','bar',DIAS,[{label:'Gestiones',data:dt,
+    backgroundColor:dt.map((_,i)=>`hsl(${190+i*20},80%,55%)33`),
+    borderColor:dt.map((_,i)=>`hsl(${190+i*20},80%,55%)`),borderWidth:1.5,borderRadius:4}],{legend:false});
+}
+
+function renderMora(c){
+  c=c||[];
+  const buckets={};
+  c.forEach(x=>{const b=x.bucket_mora||'Sin datos';if(!buckets[b])buckets[b]={n:0,s:0};buckets[b].n++;buckets[b].s+=parseFloat(x.saldo_deuda_vencida||0);});
+  const cols=['#00e5ff','#39ff6e','#ffd23f','#ff9f43','#ff3f5b','#b66dff','#4a5568'];
+  const ent=Object.entries(buckets).sort((a,b)=>a[0].localeCompare(b[0]));
+  document.getElementById('mora-grid').innerHTML=ent.map(([b,d],i)=>`
+    <div class="mitem">
+      <div class="mbucket">${b}</div>
+      <div class="mcount" style="color:${cols[i%cols.length]}">${fmt(d.n)}</div>
+      <div class="msaldo">${fmtM(d.s)}</div>
+    </div>`).join('');
+}
+
+function renderML(clusters,sugs,m){
+  m=m||[];
+  const clCols=['#00e5ff','#39ff6e','#ffd23f','#b66dff','#ff3f5b'];
+  // CLUSTERS
+  const cl=document.getElementById('cluster-list');
+  if(clusters&&clusters.length){
+    cl.innerHTML=clusters.map((r,i)=>`
+      <div class="citem">
+        <div class="cdot" style="background:${clCols[i%clCols.length]}"></div>
+        <div class="cinfo">
+          <div class="cname">${r.nombre||'Cluster '+r.cluster_id}</div>
+          <div class="cdesc">${r.descripcion||''} · n=${fmt(r.cantidad)}</div>
+          <div class="barbg"><div class="barfill" style="width:${r.pct||0}%;background:${clCols[i%clCols.length]}"></div></div>
+        </div>
+        <div class="ccnt">${fmt(r.cantidad)}</div>
+      </div>`).join('');
+  } else {
+    // Fallback por score_contacto
+    const bins=[
+      {name:'Alta contactabilidad',desc:'Score ≥ 0.7',min:.7,max:2,col:clCols[1]},
+      {name:'Contactabilidad media',desc:'Score 0.4–0.7',min:.4,max:.7,col:clCols[0]},
+      {name:'Baja contactabilidad',desc:'Score 0.1–0.4',min:.1,max:.4,col:clCols[2]},
+      {name:'Sin historial',desc:'Score < 0.1',min:0,max:.1,col:clCols[4]},
+    ];
+    cl.innerHTML=bins.map(b=>{
+      const cnt=m.filter(x=>(x.score_contacto||0)>=b.min&&(x.score_contacto||0)<b.max).length;
+      const pct=m.length?((cnt/m.length)*100).toFixed(0):0;
+      return`<div class="citem">
+        <div class="cdot" style="background:${b.col}"></div>
+        <div class="cinfo">
+          <div class="cname">${b.name}</div>
+          <div class="cdesc">${b.desc} · ${pct}% de la cartera</div>
+          <div class="barbg"><div class="barfill" style="width:${pct}%;background:${b.col}"></div></div>
+        </div>
+        <div class="ccnt">${fmt(cnt)}</div>
+      </div>`;
+    }).join('');
+    cl.innerHTML+=`<p style="font-size:11px;color:var(--muted);margin-top:10px">ℹ️ Proxy por score_contacto. Ejecutá <code>ml_clustering.py</code> para K-Means real.</p>`;
+  }
+  // SUGERENCIAS
+  const sl=document.getElementById('sug-list');
+  if(sugs&&sugs.length){
+    sl.innerHTML=sugs.map(s=>`
+      <div class="sitem">
+        <div class="shdr">
+          <div>${canalBadge(s.canal_sugerido)}${s.hora_sugerida!=null?' · '+s.hora_sugerida+'h':''}</div>
+          <div class="sscr">${(s.score_rf||0).toFixed(3)}</div>
+        </div>
+        <div class="sdesc">Cuenta #${s.id_cuenta} · ${s.tipo_gestion_sugerida||''}</div>
+        <div class="barbg"><div class="barfill" style="width:${((s.score_rf||0)*100).toFixed(0)}%"></div></div>
+      </div>`).join('');
+  } else {
+    const top=m.filter(x=>x.score_contacto).sort((a,b)=>b.score_contacto-a.score_contacto).slice(0,5);
+    sl.innerHTML=top.map(x=>`
+      <div class="sitem">
+        <div class="shdr">
+          <div>${canalBadge(x.canal_mas_efectivo||'call')} · mejor canal histórico</div>
+          <div class="sscr">${(x.score_contacto||0).toFixed(3)}</div>
+        </div>
+        <div class="sdesc">Cuenta #${x.id_cuenta} · ${x.tiene_whatsapp?'✓ WA ':''} ${x.tiene_telefono_validado?'✓ Tel.':''}</div>
+        <div class="barbg"><div class="barfill" style="width:${((x.score_contacto||0)*100).toFixed(0)}%"></div></div>
+      </div>`).join('');
+    sl.innerHTML+=`<p style="font-size:11px;color:var(--muted);margin-top:10px">ℹ️ Top por score actual. Ejecutá <code>ml_clustering.py</code> para sugerencias RF reales.</p>`;
+  }
+}
+
+function renderTabla(g){
+  const rows=(g||[]).slice(0,50);
+  const tb=document.getElementById('tbody');
+  if(!rows.length){tb.innerHTML='<tr><td colspan="9" style="color:var(--muted);text-align:center;padding:24px">Sin datos</td></tr>';return;}
+  tb.innerHTML=rows.map(x=>`<tr>
+    <td style="font-family:'Space Mono',monospace;font-size:12px">${x.id_cuenta}</td>
+    <td style="color:var(--muted);white-space:nowrap">${new Date(x.fecha_gestion).toLocaleString('es-AR',{dateStyle:'short',timeStyle:'short'})}</td>
+    <td>${canalBadge(x.canal)}</td>
+    <td style="color:var(--muted)">${x.tipo_gestion||'—'}</td>
+    <td style="font-size:12px">${x.resultado||'—'}</td>
+    <td>${x.contacto_efectivo?'<span class="badge bok">✓ Sí</span>':'<span class="badge bno">✗ No</span>'}</td>
+    <td>${x.promesa_pago?'<span class="badge bok">✓</span>':'—'}</td>
+    <td style="font-family:'Space Mono',monospace;font-size:12px">${x.monto_promesa?fmtM(x.monto_promesa):'—'}</td>
+    <td style="color:var(--muted);font-size:12px">${x.agente||'—'}</td>
+  </tr>`).join('');
+}
+
+loadAll().catch(e=>{console.error(e);showBanner();hideLoader();});
+</script>
+</body>
+</html>
